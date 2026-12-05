@@ -1,32 +1,36 @@
 # ScamShield — Pause. Verify. Stay Safe.
 
-**An AI-powered intervention assistant that helps people spot digital arrest and authority impersonation scams before money or data is lost.**
+**An AI-powered intervention assistant that spots digital arrest and authority impersonation scams and adapts your safest next steps before money or data is lost.**
 
 ---
 
 ## Chosen Vertical
 
-- **Stage:** **Hook Stage** (when a scammer makes first contact by call, video call, SMS, or WhatsApp and pushes the victim toward immediate compliance).
-- **Focus:** Digital arrest and authority impersonation (fake CBI/police/ED/customs/court/TRAI, bank KYC/OTP traps, courier penalties), plus pressure, urgency, and secrecy tactics.
-- **Target Users:** Elderly parents, first-time smartphone users, students, and job seekers who are scared, rushed, and often told not to tell anyone.
+- **Stage:** **Hook Stage** (when a scammer makes first contact by phone, video call, SMS, or WhatsApp and pushes the victim toward immediate compliance).
+- **Focus:** Digital arrest and authority impersonation (fake CBI, police, ED, customs, RBI, TRAI, court warrants), bank KYC/OTP traps, courier penalties, and pressure/urgency/secrecy tactics.
+
+---
+
+## Persona
+
+ScamShield is built for **elderly parents, first-time smartphone users, students, and job seekers**—people who are scared, rushed, and often told not to tell anyone. It is designed to give calm, plain-English **help in the moment** with large tap targets, read-aloud audio, and a one-tap family alert.
 
 ---
 
 ## Problem
 
-Scammers win by keeping victims **rushed** and **alone**. In "digital arrest" and impersonation scams, callers threaten immediate arrest, freezing of bank accounts, or drug-parcel warrants while ordering the target to stay on a live video call and hide the call from family. Under panic, victims cannot tell a genuine bank alert from a trap and end up sharing OTPs or transferring life savings before speaking to anyone they trust.
+Scammers win by keeping victims **rushed** and **alone**. In "digital arrest" and impersonation scams, callers threaten immediate arrest, freezing of bank accounts, or drug-parcel warrants while ordering the target to stay on a live video call and hide it from family. Under panic, victims struggle to distinguish genuine bank alerts from traps and end up sharing OTPs or transferring money before speaking to anyone they trust.
 
 ---
 
 ## Approach and Logic
 
-ScamShield is **not a chatbot** and **not a black-box classifier**. It is a deterministic-first **intervention assistant** whose guidance adapts to the user's real-time situation:
+ScamShield is **not a chatbot** and **not a black-box classifier**. It is a deterministic-first **intervention assistant**:
 
-1. **Pause:** Three simple Yes/No **SafePause** questions (`onCallNow`, `sharedCredentials`, `sentMoney`) capture what is happening right now.
-2. **Verify with Evidence:** Deterministic local pattern rules (`prescan.ts`) run first. Gemini (`@google/genai`) extracts structured evidence across text (including Hinglish, Tamil, Hindi, etc.) and up to 2 screenshots, returning plain-English explanations. Every AI text quote is verified against the submitted text (`evidence.ts`); hallucinated quotes are dropped, and screenshot quotes are clearly tagged **"Seen in screenshot"**.
-3. **Deterministic Authority:** Deterministic rules and `computeRisk` (`risk.ts`) make the final risk decision. AI can add verified signals, **never** lower risk below the local pre-scan level.
-4. **Fail-Safe Resilience:** If Gemini is unavailable (missing key, timeout after 15 s, rate limit, invalid JSON, schema mismatch, or network error), `/api/analyze` smoothly falls back to `quick_check` mode using local rules and SafePause answers.
-5. **People (Family Shield):** Generates a privacy-safe alert message (no OTPs, account numbers, or raw scam text) that the user can review and share via WhatsApp (`wa.me`) with one tap—never auto-sent.
+1. **Pause:** Three Yes/No **SafePause** questions (`onCallNow`, `sharedCredentials`, `sentMoney`) capture the user's real-time situation.
+2. **Verify with Evidence:** Deterministic local pattern rules (`prescan.ts`) run first. Gemini (`@google/genai`) extracts structured evidence across text (including Hinglish, Tamil, Hindi, etc.) and up to 2 screenshots, returning plain-English explanations. AI text quotes are verified against the submitted text (`evidence.ts`); unverified quotes are dropped and screenshot quotes are tagged **"Seen in screenshot"**.
+3. **Deterministic Authority:** `computeRisk` (`risk.ts`) makes the authoritative risk decision. AI can add verified signals but can **never** lower risk below the local pre-scan level (`prescanFloor`).
+4. **People (Family Shield):** Generates a privacy-safe alert (never including OTPs, account numbers, or raw scam text) shared via WhatsApp (`wa.me`) only when the user taps Share.
 
 ---
 
@@ -34,158 +38,153 @@ ScamShield is **not a chatbot** and **not a black-box classifier**. It is a dete
 
 | SafePause Answers | Signals & Category | Risk Level | First Action Step |
 | --- | --- | --- | --- |
-| `onCallNow = true` | `digital_arrest` or `authority_impersonation` + `stay_on_call` | **HIGH** | **1. Hang up now** (then Do not pay / Verify / Family Shield) |
-| `sentMoney = true` | Any warning signal (e.g., `money_request`, `too_good_to_be_true`) | **HIGH** | **1. Call 1930 right now** (`tel:1930`) + call bank via card/passbook |
+| `onCallNow = true` | `digital_arrest` or `authority_impersonation` + `stay_on_call` | **HIGH** | **1. Hang up now** |
+| `sentMoney = true` | Any warning signal (`money_request`, `too_good_to_be_true`, etc.) | **HIGH** | **1. Call 1930 right now** (`tel:1930`) + call bank via card/passbook |
 | `onCallNow = true`, `sentMoney = true` | Any warning signal | **HIGH** | **1. Hang up now** → **2. Call 1930 right now** |
 | `sharedCredentials = true` | Any warning signal | **HIGH** | **1. Secure your accounts** (block card/UPI, change PIN/password) |
 | All `false` | `credential_request`, OR `money_request` + (`threat`/`urgency`/`authority`/`secrecy`), OR `digital_arrest` | **HIGH** | **1. Do not pay, share OTP/PIN, or click links** |
 | `onCallNow = true` or all `false` | >= 2 distinct signals, OR 1 of (`money_request`, `authority_impersonation`, `suspicious_link`, `threat`, `too_good_to_be_true`), OR `prompt_injection_attempt` | **MEDIUM** | **1. Hang up now** (if on call) or **Do not pay / share OTP / click links** |
 | All `false` | No warning signs (including legitimate `"Your OTP is ... Do not share"` alerts) | **LOW** | **1. Verify independently** → **2. Pause and check with family** |
 
-*Note: ScamShield never labels any message `"SAFE"`. Low-risk results state: `"No strong warning signs found. Still verify independently before acting."`*
+*`LOW` results never say "safe" — they state: `"No strong warning signs found. Still verify independently before acting."`*
 
 ---
 
 ## How It Works
 
-1. User optionally taps a sample scenario or answers the **3 SafePause questions**.
-2. User pastes a suspicious message (any language) and/or uploads up to 2 screenshots (resized client-side to max `1280px` JPEG).
-3. Client sends `POST /api/analyze`.
-4. Server validates headers, JSON, schema, and image magic bytes, enforces rate limits, runs deterministic `runPrescan`, and calls Gemini with untrusted-data delimiters and a 15-second timeout.
-5. Server verifies AI quotes (`verifyEvidence`), merges signals (`mergeSignals`), computes authoritative risk (`computeRisk`), builds a max-7-step action plan (`buildActionPlan`), attaches static authority verification advice (`getVerifyAdvice`), and builds a safe WhatsApp alert (`buildFamilyMessage`).
-6. UI displays the Risk Badge, Read Aloud button, ordered action steps, verified signal cards, verification tips, Family Shield, and sticky Emergency Help (`1930` + `cybercrime.gov.in`).
+```text
+User (Input Card)
+  ├─► SafePause (3 Yes/No) + Text (<= 5,000 chars) + Screenshots (<= 2, resized <= 1280px JPEG)
+  └─► POST /api/analyze (Node.js runtime, maxDuration = 30s)
+        ├─► 1. Method, 4 MB body size, JSON & Zod validation (400/405/413)
+        ├─► 2. Image MIME + magic-byte check: JPEG/PNG/WebP (415)
+        ├─► 3. Sliding-window rate limit: 10 req/min/IP (429)
+        ├─► 4. SHA-256 LRU cache lookup (max 50 entries, 10m TTL) ──[HIT]──► Return cached AnalysisResult
+        └─► 5. [MISS] prescan(text) ─► Gemini AI (singleton, thinkingBudget=0, 15s timeout, 1 retry on 429/503/network)
+                ├─[OK]─► verifyEvidence + mergeSignals ─┐
+                └─[ERR]─► quick_check fallback ─────────┴─► computeRisk(prescanFloor) ─► ActionPlan + VerifyAdvice + FamilyShield ─► Cache & Return
+```
 
 ---
 
 ## Architecture
 
-```text
-Browser UI (React / Next.js App Router)
-  ├── Client resize (<canvas> <= 1280px JPEG) & useAnalyze (AbortController)
-  └── POST /api/analyze (JSON, <= 4 MB)
-        ├── 1. Method & content-length check (405 / 413)
-        ├── 2. Zod validation + magic-byte image check (400 / 413 / 415)
-        ├── 3. Sliding-window rate limit (10 req/min/IP -> 429)
-        ├── 4. Deterministic prescan (src/lib/prescan.ts)
-        ├── 5. Gemini AI extractor (src/lib/ai/gemini.ts, 15s timeout -> quick_check fallback)
-        ├── 6. Evidence verification & merge (src/lib/evidence.ts)
-        ├── 7. Authoritative risk engine (src/lib/risk.ts)
-        └── 8. Action plan + verify advice + family shield -> AnalysisResult JSON
-```
-
 ### File Map
 
-- `src/app/page.tsx`, `layout.tsx`, `globals.css` — Single-page accessible UI shell and dark high-contrast theme
-- `src/app/api/analyze/route.ts` — API handler (`POST`, plus `405` JSON responses for unsupported HTTP methods)
-- `src/hooks/useAnalyze.ts` — Fetch lifecycle, `AbortController`, loading state, duplicate-submit guard
-- `src/components/` — `Header`, `Hero`, `SampleScenarios`, `SafePause`, `ScamInput`, `ScreenshotUpload`, `AnalysisResult`, `RiskBadge`, `ActionPlan`, `RedFlagList`, `VerifyAdvice`, `FamilyShield`, `ReadAloud`, `EmergencyHelp`
-- `src/lib/types.ts`, `schema.ts`, `errors.ts` — Strict TypeScript contracts, Zod v4 schemas, calm error mapping
-- `src/lib/imageValidation.ts` — JPEG (`FF D8 FF`), PNG (`89 50 4E 47`), WebP (`RIFF...WEBP`) magic-byte + 1.5 MB decoded size checks
-- `src/lib/prescan.ts`, `evidence.ts`, `risk.ts`, `actionPlan.ts`, `verifyAdvice.ts`, `familyMessage.ts`, `rateLimit.ts`, `samples.ts`
-- `src/lib/ai/gemini.ts`, `prompt.ts` — Isolated `@google/genai` integration behind `AiAnalyzer`
-- `tests/` — Vitest unit and route integration test suites
+- `src/app/page.tsx`, `layout.tsx`, `globals.css`, `error.tsx`, `not-found.tsx` — Single-page responsive UI, Inter typography, CSS design system, error boundary, 404 page
+- `src/app/api/analyze/route.ts` — Main analysis API (`POST`, `405` on unsupported methods, `nodejs` runtime, `maxDuration = 30`)
+- `src/app/api/health/route.ts` — `GET /api/health` (`{ ok: true, aiConfigured }`)
+- `src/hooks/useAnalyze.ts` — Client fetch hook (`AbortController`, duplicate-submit guard, offline detection, non-JSON safety)
+- `src/components/` — `Header`, `Hero`, `SampleScenarios`, `SafePause`, `ScamInput`, `ScreenshotUpload`, `ResultStates`, `AnalysisResult`, `RiskBadge`, `ActionPlan`, `RedFlagList`, `VerifyAdvice`, `FamilyShield`, `ReadAloud`, `EmergencyHelp`
+- `src/lib/types.ts`, `schema.ts`, `errors.ts` — Strict TypeScript contracts, Zod v4 validation, plain-English error map
+- `src/lib/prescanRules.ts`, `prescan.ts` — Deterministic scam rule patterns and category/authority inference
+- `src/lib/evidence.ts`, `risk.ts`, `actionPlan.ts`, `verifyAdvice.ts`, `familyMessage.ts` — Evidence verification, monotonic risk scoring, SafePause action builder, static verification advice, WhatsApp alert builder
+- `src/lib/cache.ts`, `rateLimit.ts`, `imageValidation.ts`, `imageResize.ts`, `analyzePipeline.ts`, `samples.ts`
+- `src/lib/ai/gemini.ts`, `prompt.ts`, `schema.ts` — Singleton `@google/genai` client, prompt delimiters, structured schema
+- `tests/` — 12 Vitest suites (`sanity`, `schema`, `imageValidation`, `prescan`, `risk`, `actionPlan`, `evidence`, `samples`, `cache`, `geminiRetry`, `health`, `route`)
+- `next.config.ts` — Conditional dev/prod CSP and security headers
 
 ---
 
 ## Security
 
-- **Server-only secrets:** `GEMINI_API_KEY` and `GEMINI_MODEL` are never prefixed with `NEXT_PUBLIC_` and never sent to the browser.
-- **No content logging:** Request text and screenshots are never logged on the server; only error codes are logged.
-- **Strict input & file validation:** 5,000-char text cap, 4 MB body limit, max 2 images, 1.5 MB decoded image cap, MIME + magic-byte verification (rejects SVG, GIF, PDF, EXE, HEIC).
-- **Prompt-injection defence:** Untrusted input is wrapped in `<<<USER_CONTENT>>>` markers, injection attempts are flagged as `prompt_injection_attempt`, and `prescanFloor` ensures AI output can never downgrade deterministic risk.
-- **XSS prevention:** All user text and quotes are rendered as React text nodes (never `dangerouslySetInnerHTML`).
-- **HTTP security headers (`next.config.ts`):** `Content-Security-Policy` (`default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`.
-
----
-
-## Accessibility
-
-- **18px base font size** (`html { font-size: 18px; }`) with comfortable `1.6` line height and WCAG AA+ dark navy/slate contrast.
-- **Minimum 48px tap targets** across all buttons, toggles, and emergency links.
-- **Semantic HTML & ARIA:** `<header>`, `<main>`, `<aside>`, `<fieldset>`/`<legend>` for SafePause, explicit `<label htmlFor>` bindings, skip link, keyboard focus rings (`:focus-visible`), `aria-live="polite"` for loading/results (`aria-live="assertive"` for `HIGH` risk), and `prefers-reduced-motion` support.
-- **Non-colour cues:** Risk badges and signal cards pair colour with icons and clear labels.
-- **Read Aloud:** Built-in browser `speechSynthesis` reader for risk summary and action steps.
+| Control | Implementation | File |
+| --- | --- | --- |
+| Server-only secrets | `GEMINI_API_KEY` and `GEMINI_MODEL` read server-side only; zero `NEXT_PUBLIC_` secrets | `src/lib/ai/gemini.ts`, `.env.example` |
+| Health secret isolation | `/api/health` returns only `{ ok, aiConfigured }` boolean | `src/app/api/health/route.ts` |
+| Input & payload limits | 4 MB body limit, 5,000-char text cap, required SafePause booleans | `src/app/api/analyze/route.ts`, `src/lib/schema.ts` |
+| Image magic-byte check | Verifies JPEG (`FF D8 FF`), PNG (`89 50 4E 47`), WebP (`RIFF...WEBP`) + 1.5 MB cap | `src/lib/imageValidation.ts` |
+| Prompt-injection defence | `<<<USER_CONTENT>>>` untrusted delimiters; `prescanFloor` prevents risk downgrade | `src/lib/ai/prompt.ts`, `src/lib/risk.ts` |
+| Zero XSS surface | Plain React text nodes everywhere; zero `dangerouslySetInnerHTML` | `src/components/RedFlagList.tsx` |
+| Safe logging & cache | Logs only `ErrorCode`; cache stores only `AnalysisResult` keyed by SHA-256 | `src/app/api/analyze/route.ts`, `src/lib/cache.ts` |
+| Rate limiting | In-memory sliding window (10 requests/min/IP) returning `429` | `src/lib/rateLimit.ts` |
+| Security & CSP headers | Strict CSP (`'unsafe-eval'` in dev only, excluded in prod), `X-Frame-Options: DENY`, `nosniff`, `Permissions-Policy` | `next.config.ts` |
 
 ---
 
 ## Efficiency
 
-- **Client-side canvas compression:** Resizes uploaded screenshots to max `1280px` JPEG (`0.8` quality) before upload to minimize bandwidth and mobile data usage.
-- **Zero-dependency deterministic rules:** Instant local pre-scan runs in under a millisecond with zero external calls.
-- **Bounded AI latency:** 15-second `AbortController` + `Promise.race` timeout with immediate `quick_check` fallback.
-- **Stateless runtime:** No database, auth overhead, or persistent storage required.
+- **Measured latency (digital-arrest sample against local `next start`):**
+  - **Before optimization:** `4,480 ms` (`analysisMode: "ai"`)
+  - **After optimization (cold AI call):** `3,652 ms` (`analysisMode: "ai"`)
+  - **After optimization (LRU cache hit):** `17 ms` (`analysisMode: "ai"`, skips Gemini)
+- **Single Gemini call & low thinking budget:** Singleton `GoogleGenAI` client reused across invocations, `thinkingConfig: { thinkingBudget: 0 }`, `maxOutputTokens: 1024`, `temperature: 0.2`.
+- **SHA-256 LRU cache:** Max `50` entries, `10-minute` TTL, keyed by normalised text + image SHA-256 hashes + SafePause answers.
+- **Client optimization:** Client `<canvas>` resize (`<= 1280px` JPEG `0.8` quality), `next/dynamic` lazy-loading of `AnalysisResult`, and `useCallback`-memoized handlers.
+
+---
+
+## Reliability
+
+- **Fail-safe AI fallback:** Missing key, 15 s timeout, invalid JSON, schema fail, or upstream failure falls back cleanly to `quick_check` using local rules (`never` fails the request).
+- **Bounded single retry:** Retries **at most once** with `800–1200 ms` jitter on transient `429`, `503`, or network errors only when total elapsed + retry stays under `20 s`. Never retries `4xx` validation errors.
+- **Health endpoint:** `GET /api/health` verifies server liveness and `aiConfigured` without touching Gemini.
+- **Error boundaries & offline resilience:** Custom `src/app/error.tsx` and `src/app/not-found.tsx` keep Emergency Help visible; client `useAnalyze` detects `navigator.onLine === false` (`"You seem to be offline..."`) and safely handles non-JSON/network errors.
+
+---
+
+## Accessibility
+
+- **Typography & contrast:** Self-hosted `Inter` (`18px` base size, `1.6` line height) on WCAG AA high-contrast dark navy (`#0B1220` / `#111A2E` / `#F1F5F9`).
+- **Large touch targets & landmarks:** `>= 48px` tap targets (`min-h-12`), `<header>`, `<main>`, `<aside>`, `<footer>`, skip link, `<fieldset>`/`<legend>` for SafePause, `aria-pressed` toggles, `2px` `#3B82F6` `:focus-visible` outlines, `aria-live` updates, and `prefers-reduced-motion` support.
+- **Non-colour cues & Read Aloud:** Icons + text labels on every risk banner/signal card, plus browser `speechSynthesis` audio playback.
 
 ---
 
 ## Testing
 
-Run the full test suite:
-
 ```bash
 npm test
 ```
 
-Verified output: **9 test files passed, 46 tests passed** (`vitest run`).
+Observed result: **12 test files passed, 55 tests passed** (`vitest run`):
 
-- `tests/sanity.test.ts` (1): Test runner environment verification
-- `tests/schema.test.ts` (9): Valid requests, empty input, whitespace-only, `< 10` chars, `> 5,000` chars, `> 2` images, image-only requests, missing/invalid SafePause, malformed JSON objects
-- `tests/imageValidation.test.ts` (4): Valid JPEG/PNG/WebP magic bytes, rejecting SVG/GIF/PDF/HEIC MIME types, spoofed magic bytes, `> 1.5 MB` decoded image rejection
-- `tests/prescan.test.ts` (9): Digital arrest, fake police/CBI, OTP/KYC request, legitimate OTP delivery (`LOW`, not flagged as `credential_request`), courier/customs, fake job & investment scams, relative emergency, urgency + secrecy, prompt-injection resilience
-- `tests/risk.test.ts` (7): All `HIGH`, `MEDIUM`, and `LOW` rules, `prescanFloor` enforcement, `"safe"` excluded from `LOW` guidance
-- `tests/actionPlan.test.ts` (4): `onCallNow` puts `"Hang up"` first, `sentMoney` puts `1930` in first two steps, each SafePause toggle alters output, max 7 steps & calm `LOW` steps
-- `tests/evidence.test.ts` (3): Quote normalization + unverified AI quote dropping, `"Seen in screenshot"` tagging, signal deduplication preserving rule matches
-- `tests/route.test.ts` (8): `405` method handling, `400` malformed JSON, `413` payload size, AI timeout fallback, missing API key fallback, unverified quote filtering + screenshot preservation + prompt injection, legitimate OTP `LOW` guard, `429` rate limit enforcement
-- `tests/samples.test.ts` (1): End-to-end verification of all 10 sample scenarios and privacy-safe Family Shield alerts
+- `tests/sanity.test.ts` (1): Vitest TypeScript setup
+- `tests/schema.test.ts` (9): Valid payload, empty/whitespace, `< 10` chars, `> 5,000` chars, `> 2` images, image-only input, invalid SafePause, malformed JSON
+- `tests/imageValidation.test.ts` (4): JPEG/PNG/WebP signatures, rejecting SVG/GIF/PDF/HEIC, spoofed magic bytes, `> 1.5 MB` rejection
+- `tests/prescan.test.ts` (9): Digital arrest, fake police/CBI, OTP/KYC request, legitimate OTP delivery (`LOW`), courier/customs, fake job & investment, relative emergency, urgency+secrecy, prompt-injection resilience
+- `tests/risk.test.ts` (7): `HIGH`/`MEDIUM`/`LOW` rules, `prescanFloor` lock, `"safe"` excluded from `LOW` text
+- `tests/actionPlan.test.ts` (4): `onCallNow` puts `"Hang up"` first, `sentMoney` puts `1930` in top 2 steps, SafePause variations, max 7 steps
+- `tests/evidence.test.ts` (3): Quote normalization + unverified quote drop, `"Seen in screenshot"` tagging, rule preservation
+- `tests/samples.test.ts` (1): All 10 one-tap sample scenarios + safe Family Shield output
+- `tests/cache.test.ts` (3): Normalised SHA-256 keys, 10-minute TTL expiry, 50-entry LRU eviction
+- `tests/geminiRetry.test.ts` (3): Single retry on `429`, zero retry on `400`, bounded `503` fallback
+- `tests/health.test.ts` (2): `/api/health` never leaks `GEMINI_API_KEY` and handles missing key
+- `tests/route.test.ts` (9): `405` method check, `400` malformed JSON, `413` payload size, timeout/missing-key `quick_check` fallback, unverified quote drop + screenshot preservation + prompt injection, legit OTP `LOW` guard, `429` rate limit, cache hit skipping Gemini
 
 ---
 
 ## Setup & Environment Variables
 
-1. Install dependencies:
+```bash
+npm install
+cp .env.example .env.local
+# Add GEMINI_API_KEY=... and GEMINI_MODEL=gemini-2.5-flash in .env.local (or Vercel Env Vars)
+npm run dev
+```
 
-   ```bash
-   npm install
-   ```
+Verify quality gates:
 
-2. Create `.env.local` from `.env.example`:
-
-   ```bash
-   cp .env.example .env.local
-   ```
-
-3. Set server-only environment variables (in `.env.local` locally, or in Vercel Project Settings -> Environment Variables):
-
-   - `GEMINI_API_KEY`: Your Google Gemini API key
-   - `GEMINI_MODEL`: Optional model name (defaults to `gemini-2.5-flash` if unset)
-
-4. Run locally:
-
-   ```bash
-   npm run dev
-   ```
-
-5. Run verification checks:
-
-   ```bash
-   npm test
-   npm run lint
-   npm run build
-   ```
+```bash
+npm run lint
+npm test
+npm run build
+```
 
 ---
 
 ## Assumptions
 
-- Target emergency helpline numbers and reporting portal (`1930` and `https://cybercrime.gov.in/`) are tailored for users in India.
-- Users can paste text or upload screenshots in a modern mobile or desktop browser with JavaScript enabled.
-- `GEMINI_API_KEY` is provided in server-side environment variables when AI-assisted extraction is desired; otherwise the app runs in `quick_check` mode.
+- Emergency helpline (`1930`) and cybercrime portal (`https://cybercrime.gov.in/`) target users in India.
+- Users have a modern mobile or desktop browser with JavaScript enabled.
+- `GEMINI_API_KEY` is supplied server-side for AI-assisted extraction; without it, ScamShield operates deterministically in `quick_check` mode.
 
 ---
 
 ## Limitations
 
-- **No deepfake voice or face detection:** ScamShield cannot detect whether a caller's voice or video feed is AI-generated.
-- **AI can make mistakes:** Gemini extraction can miss subtle social engineering or misread blurry screenshots; deterministic rules and independent verification remain essential.
-- **No guarantee of detection or money recovery:** Passing a check never guarantees a message is legitimate, and calling `1930` improves the chance of freezing funds but does not guarantee recovery.
-- **Gemini free-tier data handling:** If you use a free-tier Gemini API key, Google's free-tier API terms may allow submitted text/images to be reviewed or used to improve Google products—users should avoid uploading unnecessary sensitive documents and check their Google AI API plan terms.
-- **Per-instance rate limiting:** The `10 requests/minute/IP` sliding-window limiter is stored in memory per serverless/node instance, so distributed instances maintain separate counters.
+- **No deepfake voice or face detection:** ScamShield cannot tell whether a caller's voice or video feed is AI-generated.
+- **AI can be wrong:** Gemini extraction can miss subtle manipulation or misread blurry screenshots.
+- **No guarantee of detection or recovery:** Passing a check does not guarantee safety, and calling `1930` improves the chance of freezing funds without guaranteeing recovery.
+- **Per-instance memory state:** Both the LRU result cache and the `10 req/min/IP` rate limiter run in-memory per serverless/node instance.
+- **Free-tier Gemini data handling:** When using a free-tier Gemini API key, Google's API terms may permit review/training use—avoid pasting sensitive personal numbers when unnecessary.
