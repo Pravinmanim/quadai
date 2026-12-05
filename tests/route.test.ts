@@ -5,6 +5,7 @@ import {
   createGeminiAnalyzer,
   setAiAnalyzerForTesting,
 } from "@/lib/ai/gemini";
+import { resetResultCache } from "@/lib/cache";
 import { resetRateLimiter } from "@/lib/rateLimit";
 import type { AiAnalysis, AnalysisResult, ApiError } from "@/lib/types";
 
@@ -37,6 +38,9 @@ const VALID_PNG_BASE64 = Buffer.from([
 describe("POST /api/analyze", () => {
   beforeEach(() => {
     resetRateLimiter();
+    resetResultCache();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
   });
 
   afterEach(() => {
@@ -234,5 +238,40 @@ describe("POST /api/analyze", () => {
     expect(limited.status).toBe(429);
     const json = (await limited.json()) as ApiError;
     expect(json.error.code).toBe("RATE_LIMITED");
+  });
+
+  it("skips Gemini on cache hit for identical normalised input", async () => {
+    const analyzeMock = vi.fn(async () => ({
+      scamCategory: "digital_arrest" as const,
+      claimedAuthority: "police_cbi_govt" as const,
+      signals: [],
+      summaryForUser: "Digital arrest scam detected.",
+      uncertainty: "low" as const,
+      unreadableScreenshot: false,
+    }));
+    setAiAnalyzerForTesting({ analyze: analyzeMock });
+
+    const first = await POST(
+      makeRequest({
+        text: "CBI Cyber Cell: You are under digital arrest right now.",
+        images: [],
+        safePause: BASE_SAFE_PAUSE,
+      })
+    );
+    expect(first.status).toBe(200);
+    expect(analyzeMock).toHaveBeenCalledTimes(1);
+
+    const second = await POST(
+      makeRequest({
+        text: "  cbi cyber cell: you are under   digital arrest right now. ",
+        images: [],
+        safePause: BASE_SAFE_PAUSE,
+      })
+    );
+    expect(second.status).toBe(200);
+    expect(analyzeMock).toHaveBeenCalledTimes(1);
+    const secondJson = (await second.json()) as AnalysisResult;
+    expect(secondJson.riskLevel).toBe("HIGH");
+    expect(secondJson.analysisMode).toBe("ai");
   });
 });
