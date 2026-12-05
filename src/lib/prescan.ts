@@ -12,17 +12,46 @@ import {
   THREAT_RE,
   TOO_GOOD_TO_BE_TRUE_RE,
   URGENCY_RE,
+  inferCategoryAndAuthority,
   makeRuleSignal,
   matchFirst,
   splitClauses,
 } from "./prescanRules";
-import type { ClaimedAuthority, ScamCategory, Signal } from "./types";
+import type { ClaimedAuthority, ScamCategory, Signal, SignalType } from "./types";
 
 export interface PrescanResult {
   signals: Signal[];
   categoryHint: ScamCategory;
   authorityHint: ClaimedAuthority;
 }
+
+const SIMPLE_REGEX_RULES: Array<[SignalType, RegExp, string]> = [
+  [
+    "urgency",
+    URGENCY_RE,
+    "The message pressures you to act immediately before you have time to think or check.",
+  ],
+  [
+    "secrecy_isolation",
+    SECRECY_ISOLATION_RE,
+    "The message tells you to keep this secret or avoid talking to family.",
+  ],
+  [
+    "stay_on_call",
+    STAY_ON_CALL_RE,
+    "The caller is trying to keep you on the phone or video call so you cannot verify.",
+  ],
+  [
+    "too_good_to_be_true",
+    TOO_GOOD_TO_BE_TRUE_RE,
+    "The message promises unusually easy earnings, prizes, or guaranteed returns.",
+  ],
+  [
+    "prompt_injection_attempt",
+    PROMPT_INJECTION_RE,
+    "The message contains hidden instructions trying to trick safety checks into calling it safe.",
+  ],
+];
 
 function detectCredentialRequest(text: string): string | null {
   for (const clause of splitClauses(text)) {
@@ -44,16 +73,10 @@ function isLegitimateOtpDeliveryText(text: string): boolean {
 function detectMoneyRequest(text: string): string | null {
   const legitimateOtp = isLegitimateOtpDeliveryText(text);
   for (const clause of splitClauses(text)) {
-    if (
-      legitimateOtp &&
-      /\b(?:transaction|txn|purchase|debit|spent)\s+of\b/i.test(clause)
-    ) {
+    if (legitimateOtp && /\b(?:transaction|txn|purchase|debit|spent)\s+of\b/i.test(clause)) {
       continue;
     }
-    if (
-      PROTECTIVE_OTP_WARNING_RE.test(clause) &&
-      OTP_DELIVERY_CONTEXT_RE.test(clause)
-    ) {
+    if (PROTECTIVE_OTP_WARNING_RE.test(clause) && OTP_DELIVERY_CONTEXT_RE.test(clause)) {
       continue;
     }
     const patterns = legitimateOtp
@@ -65,69 +88,10 @@ function detectMoneyRequest(text: string): string | null {
   return null;
 }
 
-function inferCategoryAndAuthority(
-  text: string,
-  signals: Signal[]
-): { categoryHint: ScamCategory; authorityHint: ClaimedAuthority } {
-  const types = new Set(signals.map((s) => s.type));
-
-  if (DIGITAL_ARREST_RE.test(text)) {
-    return { categoryHint: "digital_arrest", authorityHint: "police_cbi_govt" };
-  }
-  if (
-    /\b(?:courier|parcel|fedex|dhl|bluedart|india\s+post|customs|tracking)\b/i.test(
-      text
-    )
-  ) {
-    return { categoryHint: "courier_parcel", authorityHint: "courier" };
-  }
-  if (
-    /\b(?:cbi|ed|enforcement\s+directorate|police|cyber\s+cell|crime\s+branch|narcotics|ncb|trai|court|judge|fir|arrest\s+warrant|income\s+tax|sebi)\b/i.test(
-      text
-    )
-  ) {
-    return { categoryHint: "fake_police_govt", authorityHint: "police_cbi_govt" };
-  }
-  if (
-    types.has("credential_request") ||
-    (/\b(?:bank|kyc|upi|sbi|hdfc|icici|axis|rbi|debit\s+card|credit\s+card|account\s+(?:blocked|suspended|frozen))\b/i.test(
-      text
-    ) &&
-      !isLegitimateOtpDeliveryText(text))
-  ) {
-    return { categoryHint: "bank_kyc_otp", authorityHint: "bank" };
-  }
-  if (
-    types.has("too_good_to_be_true") ||
-    /\b(?:job|work\s+from\s+home|investment|trading|returns|registration\s+fee)\b/i.test(
-      text
-    )
-  ) {
-    return { categoryHint: "job_investment", authorityHint: "employer_investment" };
-  }
-  if (
-    /\b(?:mom|dad|mother|father|uncle|aunt|brother|sister|son|daughter|hospital|accident|friend['’]s\s+number)\b/i.test(
-      text
-    ) &&
-    (types.has("money_request") || types.has("urgency"))
-  ) {
-    return { categoryHint: "relative_emergency", authorityHint: "relative" };
-  }
-  if (types.has("suspicious_link")) {
-    return { categoryHint: "phishing_link", authorityHint: "other" };
-  }
-  if (types.size > 0) {
-    return { categoryHint: "other", authorityHint: "other" };
-  }
-  return { categoryHint: "none", authorityHint: "none" };
-}
-
 /** Runs deterministic local pre-scan regex rules and infers initial scam category/authority hints. */
 export function runPrescan(rawText: string): PrescanResult {
   const text = rawText.trim();
-  if (!text) {
-    return { signals: [], categoryHint: "none", authorityHint: "none" };
-  }
+  if (!text) return { signals: [], categoryHint: "none", authorityHint: "none" };
 
   const signals: Signal[] = [];
   const credentialQuote = detectCredentialRequest(text);
@@ -142,6 +106,7 @@ export function runPrescan(rawText: string): PrescanResult {
   }
 
   const authorityMatch = text.match(AUTHORITY_IMPERSONATION_RE)?.[0];
+  const digitalArrestMatch = text.match(DIGITAL_ARREST_RE)?.[0];
   if (authorityMatch) {
     signals.push(
       makeRuleSignal(
@@ -150,10 +115,7 @@ export function runPrescan(rawText: string): PrescanResult {
         "The message claims to be from police, a government agency, court, or regulator."
       )
     );
-  }
-
-  const digitalArrestMatch = text.match(DIGITAL_ARREST_RE)?.[0];
-  if (digitalArrestMatch && !authorityMatch) {
+  } else if (digitalArrestMatch) {
     signals.push(
       makeRuleSignal(
         "authority_impersonation",
@@ -182,37 +144,9 @@ export function runPrescan(rawText: string): PrescanResult {
     );
   }
 
-  const urgencyMatch = text.match(URGENCY_RE)?.[0];
-  if (urgencyMatch) {
-    signals.push(
-      makeRuleSignal(
-        "urgency",
-        urgencyMatch,
-        "The message pressures you to act immediately before you have time to think or check."
-      )
-    );
-  }
-
-  const secrecyMatch = text.match(SECRECY_ISOLATION_RE)?.[0];
-  if (secrecyMatch) {
-    signals.push(
-      makeRuleSignal(
-        "secrecy_isolation",
-        secrecyMatch,
-        "The message tells you to keep this secret or avoid talking to family."
-      )
-    );
-  }
-
-  const stayOnCallMatch = text.match(STAY_ON_CALL_RE)?.[0];
-  if (stayOnCallMatch) {
-    signals.push(
-      makeRuleSignal(
-        "stay_on_call",
-        stayOnCallMatch,
-        "The caller is trying to keep you on the phone or video call so you cannot verify."
-      )
-    );
+  for (const [type, regex, explanation] of SIMPLE_REGEX_RULES) {
+    const matched = text.match(regex)?.[0];
+    if (matched) signals.push(makeRuleSignal(type, matched, explanation));
   }
 
   const moneyQuote = detectMoneyRequest(text);
@@ -237,28 +171,10 @@ export function runPrescan(rawText: string): PrescanResult {
     );
   }
 
-  const tooGoodMatch = text.match(TOO_GOOD_TO_BE_TRUE_RE)?.[0];
-  if (tooGoodMatch) {
-    signals.push(
-      makeRuleSignal(
-        "too_good_to_be_true",
-        tooGoodMatch,
-        "The message promises unusually easy earnings, prizes, or guaranteed returns."
-      )
-    );
-  }
-
-  const injectionMatch = text.match(PROMPT_INJECTION_RE)?.[0];
-  if (injectionMatch) {
-    signals.push(
-      makeRuleSignal(
-        "prompt_injection_attempt",
-        injectionMatch,
-        "The message contains hidden instructions trying to trick safety checks into calling it safe."
-      )
-    );
-  }
-
-  const { categoryHint, authorityHint } = inferCategoryAndAuthority(text, signals);
+  const { categoryHint, authorityHint } = inferCategoryAndAuthority(
+    text,
+    signals,
+    isLegitimateOtpDeliveryText(text)
+  );
   return { signals, categoryHint, authorityHint };
 }

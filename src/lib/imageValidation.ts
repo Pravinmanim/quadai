@@ -10,6 +10,7 @@ const ALLOWED_MIME_TYPES = new Set<ImageInput["mimeType"]>([
   "image/webp",
 ]);
 
+/** Returns true when mimeType is JPEG, PNG, or WebP. */
 export function isSupportedImageMime(
   mimeType: string
 ): mimeType is ImageInput["mimeType"] {

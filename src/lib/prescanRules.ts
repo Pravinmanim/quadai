@@ -1,4 +1,4 @@
-import type { Signal, SignalType } from "./types";
+import type { ClaimedAuthority, ScamCategory, Signal, SignalType } from "./types";
 
 export const PROTECTIVE_OTP_WARNING_RE =
   /\b(?:do\s+not|don['’]t|never|never\s+ever|not\s+to)\s+share\b/i;
@@ -82,4 +82,45 @@ export function makeRuleSignal(
     verified: true,
     explanation,
   };
+}
+
+/** Infers scam category and claimed authority hints from text and detected signals. */
+export function inferCategoryAndAuthority(
+  text: string,
+  signals: Signal[],
+  isLegitOtp: boolean
+): { categoryHint: ScamCategory; authorityHint: ClaimedAuthority } {
+  const types = new Set(signals.map((s) => s.type));
+
+  if (DIGITAL_ARREST_RE.test(text)) {
+    return { categoryHint: "digital_arrest", authorityHint: "police_cbi_govt" };
+  }
+  if (/\b(?:courier|parcel|fedex|dhl|bluedart|india\s+post|customs|tracking)\b/i.test(text)) {
+    return { categoryHint: "courier_parcel", authorityHint: "courier" };
+  }
+  if (/\b(?:cbi|ed|enforcement\s+directorate|police|cyber\s+cell|crime\s+branch|narcotics|ncb|trai|court|judge|fir|arrest\s+warrant|income\s+tax|sebi)\b/i.test(text)) {
+    return { categoryHint: "fake_police_govt", authorityHint: "police_cbi_govt" };
+  }
+  if (
+    types.has("credential_request") ||
+    (/\b(?:bank|kyc|upi|sbi|hdfc|icici|axis|rbi|debit\s+card|credit\s+card|account\s+(?:blocked|suspended|frozen))\b/i.test(text) &&
+      !isLegitOtp)
+  ) {
+    return { categoryHint: "bank_kyc_otp", authorityHint: "bank" };
+  }
+  if (
+    types.has("too_good_to_be_true") ||
+    /\b(?:job|work\s+from\s+home|investment|trading|returns|registration\s+fee)\b/i.test(text)
+  ) {
+    return { categoryHint: "job_investment", authorityHint: "employer_investment" };
+  }
+  if (
+    /\b(?:mom|dad|mother|father|uncle|aunt|brother|sister|son|daughter|hospital|accident|friend['’]s\s+number)\b/i.test(text) &&
+    (types.has("money_request") || types.has("urgency"))
+  ) {
+    return { categoryHint: "relative_emergency", authorityHint: "relative" };
+  }
+  if (types.has("suspicious_link")) return { categoryHint: "phishing_link", authorityHint: "other" };
+  if (types.size > 0) return { categoryHint: "other", authorityHint: "other" };
+  return { categoryHint: "none", authorityHint: "none" };
 }

@@ -1,11 +1,10 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useCallback, useState } from "react";
 import { EmergencyHelp } from "@/components/EmergencyHelp";
 import { Header } from "@/components/Header";
 import { Hero } from "@/components/Hero";
-import { EmptyResultState, LoadingSkeleton } from "@/components/ResultStates";
+import { ResultCardContent } from "@/components/ResultStates";
 import { SafePause } from "@/components/SafePause";
 import { SampleScenarios } from "@/components/SampleScenarios";
 import { ScamInput } from "@/components/ScamInput";
@@ -16,11 +15,6 @@ import {
 import { useAnalyze } from "@/hooks/useAnalyze";
 import type { SampleScenario } from "@/lib/samples";
 import type { SafePauseAnswers } from "@/lib/types";
-
-const AnalysisResult = dynamic(
-  () => import("@/components/AnalysisResult").then((m) => m.AnalysisResult),
-  { ssr: false, loading: () => <LoadingSkeleton /> }
-);
 
 const INITIAL_SAFE_PAUSE: SafePauseAnswers = {
   onCallNow: false,
@@ -168,42 +162,12 @@ export default function Home() {
               aria-live="polite"
               className="ss-card p-5 sm:p-6"
             >
-              {loading ? (
-                <LoadingSkeleton />
-              ) : error ? (
-                <div
-                  role="alert"
-                  className="rounded-[12px] border border-[#F59E0B]/60 bg-[#F59E0B]/10 p-4 space-y-3"
-                >
-                  <div className="flex items-start gap-3">
-                    <svg
-                      aria-hidden="true"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth={2}
-                      className="mt-0.5 h-5 w-5 shrink-0 text-[#F59E0B]"
-                    >
-                      <circle cx="12" cy="12" r="9" />
-                      <path strokeLinecap="round" d="M12 8v5m0 3h.01" />
-                    </svg>
-                    <p className="text-sm font-medium leading-relaxed text-[#F1F5F9]">
-                      {error}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={clearError}
-                    className="min-h-12 rounded-[12px] border border-[#24314F] bg-[#16213A] px-4 py-2 text-sm font-semibold text-[#F1F5F9] hover:border-[#3B82F6]"
-                  >
-                    Try again
-                  </button>
-                </div>
-              ) : result ? (
-                <AnalysisResult result={result} />
-              ) : (
-                <EmptyResultState />
-              )}
+              <ResultCardContent
+                loading={loading}
+                error={error}
+                result={result}
+                onClearError={clearError}
+              />
             </section>
 
             <EmergencyHelp variant="desktop" />

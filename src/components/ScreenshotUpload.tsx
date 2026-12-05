@@ -1,24 +1,19 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { resizeImageToJpeg } from "@/lib/imageResize";
+import {
+  processSelectedScreenshots,
+  type ProcessedScreenshot,
+} from "@/lib/imageResize";
 import { MAX_IMAGE_COUNT } from "@/lib/imageValidation";
-import type { ImageInput } from "@/lib/types";
 
-export interface UploadedScreenshot {
-  id: string;
-  name: string;
-  previewUrl: string;
-  image: ImageInput;
-}
+export type UploadedScreenshot = ProcessedScreenshot;
 
 interface ScreenshotUploadProps {
   items: UploadedScreenshot[];
   onChange: (next: UploadedScreenshot[]) => void;
   disabled?: boolean;
 }
-
-const ACCEPTED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 export function ScreenshotUpload({
   items,
@@ -30,59 +25,20 @@ export function ScreenshotUpload({
   const [processing, setProcessing] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
 
-  async function processFiles(fileList: FileList | null) {
-    if (!fileList || fileList.length === 0) return;
-
+  async function handleFiles(fileList: FileList | null) {
     setUploadError(null);
-    const availableSlots = MAX_IMAGE_COUNT - items.length;
-    if (availableSlots <= 0) {
-      setUploadError("You can attach up to 2 screenshots.");
-      return;
-    }
-
-    const selected = Array.from(fileList).slice(0, availableSlots);
-    if (fileList.length > availableSlots) {
-      setUploadError("Up to 2 screenshots allowed; extra files were skipped.");
-    }
-
     setProcessing(true);
-    const added: UploadedScreenshot[] = [];
-
-    for (const file of selected) {
-      if (!ACCEPTED_TYPES.has(file.type)) {
-        setUploadError(
-          `"${file.name}" was skipped. Only JPEG, PNG, and WebP screenshots are supported.`
-        );
-        continue;
-      }
-      if (file.size > 15 * 1024 * 1024) {
-        setUploadError(`"${file.name}" is too large to process in the browser.`);
-        continue;
-      }
-
-      try {
-        const resized = await resizeImageToJpeg(file);
-        added.push({
-          id: `${file.name}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-          name: file.name,
-          previewUrl: resized.previewUrl,
-          image: resized.image,
-        });
-      } catch (err) {
-        setUploadError(
-          err instanceof Error ? err.message : "Could not read that screenshot."
-        );
-      }
-    }
-
-    if (added.length > 0) {
-      onChange([...items, ...added]);
-    }
+    const { added, error } = await processSelectedScreenshots(
+      fileList,
+      items.length
+    );
+    if (error) setUploadError(error);
+    if (added.length > 0) onChange([...items, ...added]);
     setProcessing(false);
   }
 
   async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
-    await processFiles(event.target.files);
+    await handleFiles(event.target.files);
     event.target.value = "";
   }
 
@@ -90,7 +46,7 @@ export function ScreenshotUpload({
     event.preventDefault();
     setIsDragging(false);
     if (disabled || processing || items.length >= MAX_IMAGE_COUNT) return;
-    await processFiles(event.dataTransfer.files);
+    await handleFiles(event.dataTransfer.files);
   }
 
   function removeItem(id: string) {
