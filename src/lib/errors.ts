@@ -75,10 +75,12 @@ export class AppError extends Error {
   }
 }
 
+/** Returns the HTTP status code mapped to a given ErrorCode. */
 export function getStatusForErrorCode(code: ErrorCode): number {
   return ERROR_DETAILS[code].status;
 }
 
+/** Builds a standardized plain-English ApiError payload. */
 export function createApiErrorBody(
   code: ErrorCode,
   customMessage?: string

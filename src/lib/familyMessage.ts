@@ -66,6 +66,7 @@ export function buildFamilyMessage(
   return `ScamShield alert: I received a suspicious ${categoryLabel} message or call asking me to ${keyAsk}. Risk: ${riskLevel}${suffix}. Please call me now before I do anything.`;
 }
 
+/** Builds a safe WhatsApp share link containing the encoded family alert text. */
 export function buildWhatsAppShareUrl(message: string): string {
   return `https://wa.me/?text=${encodeURIComponent(message)}`;
 }

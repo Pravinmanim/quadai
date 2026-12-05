@@ -11,6 +11,7 @@ export const GEMINI_SYSTEM_INSTRUCTION = [
   "Never invent phone numbers or contact details.",
 ].join(" ");
 
+/** Wraps untrusted user text in delimiters to isolate it from system instructions. */
 export function buildGeminiUserPrompt(
   submittedText: string,
   imageCount: number

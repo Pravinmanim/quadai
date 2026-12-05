@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type {
   AnalysisResult,
   AnalyzeRequest,
@@ -15,12 +21,43 @@ interface UseAnalyzeState {
   error: string | null;
 }
 
+function subscribeOnlineStatus(callback: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener("online", callback);
+  window.addEventListener("offline", callback);
+  return () => {
+    window.removeEventListener("online", callback);
+    window.removeEventListener("offline", callback);
+  };
+}
+
+function getOfflineSnapshot(): boolean {
+  return typeof navigator !== "undefined" && navigator.onLine === false;
+}
+
+function isAnalysisResult(data: unknown): data is AnalysisResult {
+  if (!data || typeof data !== "object") return false;
+  const obj = data as Partial<AnalysisResult>;
+  return (
+    typeof obj.riskLevel === "string" &&
+    typeof obj.summary === "string" &&
+    Array.isArray(obj.actionPlan) &&
+    Array.isArray(obj.signals)
+  );
+}
+
 export function useAnalyze() {
   const [state, setState] = useState<UseAnalyzeState>({
     loading: false,
     result: null,
     error: null,
   });
+
+  const isOffline = useSyncExternalStore(
+    subscribeOnlineStatus,
+    getOfflineSnapshot,
+    () => false
+  );
 
   const inFlightRef = useRef(false);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -37,7 +74,15 @@ export function useAnalyze() {
       images: ImageInput[];
       safePause: SafePauseAnswers;
     }): Promise<AnalysisResult | null> => {
-      if (inFlightRef.current) {
+      if (inFlightRef.current) return null;
+
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        setState({
+          loading: false,
+          result: null,
+          error:
+            "You seem to be offline. Reconnect to check your message, or call 1930 if someone is pressuring you right now.",
+        });
         return null;
       }
 
@@ -46,11 +91,7 @@ export function useAnalyze() {
       abortControllerRef.current = controller;
       inFlightRef.current = true;
 
-      setState({
-        loading: true,
-        result: null,
-        error: null,
-      });
+      setState({ loading: true, result: null, error: null });
 
       const payload: AnalyzeRequest = {
         text: input.text,
@@ -61,35 +102,43 @@ export function useAnalyze() {
       try {
         const response = await fetch("/api/analyze", {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
           signal: controller.signal,
         });
 
-        const data: unknown = await response.json().catch(() => null);
+        const rawText = await response.text();
+        let data: unknown = null;
+        try {
+          data = rawText ? JSON.parse(rawText) : null;
+        } catch {
+          data = null;
+        }
 
         if (!response.ok) {
           const apiErr = data as ApiError | null;
-          const message =
-            apiErr?.error?.message ??
-            "We could not complete the check right now. Please try again.";
           setState({
             loading: false,
             result: null,
-            error: message,
+            error:
+              apiErr?.error?.message ??
+              "The safety check service returned an unexpected response. Please try again.",
           });
           return null;
         }
 
-        const analysisResult = data as AnalysisResult;
-        setState({
-          loading: false,
-          result: analysisResult,
-          error: null,
-        });
-        return analysisResult;
+        if (!isAnalysisResult(data)) {
+          setState({
+            loading: false,
+            result: null,
+            error:
+              "We received an unreadable response from the server. Please try again.",
+          });
+          return null;
+        }
+
+        setState({ loading: false, result: data, error: null });
+        return data;
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") {
           return null;
@@ -98,7 +147,9 @@ export function useAnalyze() {
           loading: false,
           result: null,
           error:
-            "Connection issue while checking. If someone is pressuring you, hang up and call 1930.",
+            typeof navigator !== "undefined" && navigator.onLine === false
+              ? "You seem to be offline. Reconnect to check your message, or call 1930 if you need urgent help."
+              : "Connection issue while checking. If someone is pressuring you, hang up and call 1930.",
         });
         return null;
       } finally {
@@ -120,6 +171,7 @@ export function useAnalyze() {
     loading: state.loading,
     result: state.result,
     error: state.error,
+    isOffline,
     analyze,
     clearResult,
     clearError,

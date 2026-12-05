@@ -13,6 +13,7 @@ export interface RateLimitResult {
   retryAfterSeconds: number;
 }
 
+/** Checks and records a request against the per-instance sliding window for an IP. */
 export function checkRateLimit(
   identifier: string,
   now: number = Date.now()
@@ -54,6 +55,7 @@ export function checkRateLimit(
   };
 }
 
+/** Clears all stored sliding-window timestamps (used in tests). */
 export function resetRateLimiter(): void {
   requestTimestamps.clear();
 }
