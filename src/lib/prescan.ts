@@ -62,7 +62,8 @@ function detectCredentialRequest(text: string): string | null {
   return null;
 }
 
-function isLegitimateOtpDeliveryText(text: string): boolean {
+/** Returns true when text is a protective OTP delivery alert with no credential-sharing ask. */
+export function isLegitimateOtpDeliveryText(text: string): boolean {
   return (
     OTP_DELIVERY_CONTEXT_RE.test(text) &&
     PROTECTIVE_OTP_WARNING_RE.test(text) &&

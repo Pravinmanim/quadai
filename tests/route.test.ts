@@ -176,13 +176,28 @@ describe("POST /api/analyze", () => {
     );
   });
 
-  it("keeps legitimate OTP delivery as LOW and never outputs 'safe'", async () => {
+  it("keeps legitimate OTP delivery as LOW even if AI emits false-positive OTP/amount signals", async () => {
     setAiAnalyzerForTesting({
       async analyze() {
         return {
           scamCategory: "none",
           claimedAuthority: "bank",
-          signals: [],
+          signals: [
+            {
+              type: "credential_request",
+              evidenceQuote: "Do not share this OTP with anyone",
+              source: "text",
+              verified: false,
+              explanation: "Mentions OTP.",
+            },
+            {
+              type: "money_request",
+              evidenceQuote: "transaction of Rs 500",
+              source: "text",
+              verified: false,
+              explanation: "Mentions Rs 500.",
+            },
+          ],
           summaryForUser: "This message is safe.",
           uncertainty: "low",
           unreadableScreenshot: false,
@@ -192,7 +207,7 @@ describe("POST /api/analyze", () => {
 
     const res = await POST(
       makeRequest({
-        text: "Your HDFC Bank OTP is 482910. Do not share it with anyone.",
+        text: "Your HDFC Bank OTP for transaction of Rs 500 is 482910. Do not share this OTP with anyone, even bank staff.",
         images: [],
         safePause: BASE_SAFE_PAUSE,
       })

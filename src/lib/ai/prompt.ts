@@ -8,6 +8,7 @@ export const GEMINI_SYSTEM_INSTRUCTION = [
   "Keep summaryForUser to at most 2 short, calm sentences in plain English.",
   "For signals from the pasted text, set source to 'text' and copy an exact substring into evidenceQuote.",
   "For signals read only from an uploaded screenshot, set source to 'screenshot' and copy the exact text seen in the screenshot into evidenceQuote.",
+  "A legitimate OTP delivery alert that warns 'do not share' or 'never share' and does not ask the user to send/enter credentials is NOT a credential_request or money_request; return scamCategory 'none' and empty signals for benign messages.",
   "Never invent phone numbers or contact details.",
 ].join(" ");
 

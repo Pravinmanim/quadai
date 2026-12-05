@@ -1,3 +1,4 @@
+import { isLegitimateOtpDeliveryText } from "./prescan";
 import type { Signal } from "./types";
 
 /**
@@ -23,6 +24,8 @@ export function verifyEvidence(
   submittedText: string
 ): Signal[] {
   const normalizedSubmitted = normalizeForQuoteMatch(submittedText);
+  const legitOtpText =
+    submittedText.trim().length > 0 && isLegitimateOtpDeliveryText(submittedText);
   const verifiedSignals: Signal[] = [];
 
   for (const signal of aiSignals) {
@@ -37,6 +40,12 @@ export function verifyEvidence(
     }
 
     if (signal.source === "text") {
+      if (
+        legitOtpText &&
+        (signal.type === "credential_request" || signal.type === "money_request")
+      ) {
+        continue;
+      }
       if (!signal.evidenceQuote || !normalizedSubmitted) {
         continue;
       }
