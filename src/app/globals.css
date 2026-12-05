@@ -1,15 +1,28 @@
 @import "tailwindcss";
 
 :root {
-  --background: #0b1120;
-  --foreground: #f8fafc;
+  --bg-navy: #0B1220;
+  --bg-surface: #111A2E;
+  --bg-raised: #16213A;
+  --border-subtle: #24314F;
+  --text-primary: #F1F5F9;
+  --text-muted: #94A3B8;
+  --brand-accent: #3B82F6;
+  --risk-high: #EF4444;
+  --risk-medium: #F59E0B;
+  --risk-low: #22C55E;
+  --card-shadow: 0 8px 24px rgba(2, 6, 23, 0.35);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-background: var(--bg-navy);
+  --color-foreground: var(--text-primary);
+  --color-surface: var(--bg-surface);
+  --color-raised: var(--bg-raised);
+  --color-border-subtle: var(--border-subtle);
+  --color-muted: var(--text-muted);
+  --color-accent: var(--brand-accent);
+  --font-sans: var(--font-inter);
 }
 
 html {
@@ -17,17 +30,37 @@ html {
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  background-color: var(--bg-navy);
+  color: var(--text-primary);
+  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
   line-height: 1.6;
+}
+
+.ss-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  box-shadow: var(--card-shadow);
+}
+
+.ss-raised {
+  background-color: var(--bg-raised);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+}
+
+.ss-hero-surface {
+  background: linear-gradient(135deg, #111A2E 0%, #15223D 100%);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  box-shadow: var(--card-shadow);
 }
 
 a:focus-visible,
 button:focus-visible,
 textarea:focus-visible,
 input:focus-visible {
-  outline: 3px solid #38bdf8;
+  outline: 2px solid var(--brand-accent);
   outline-offset: 2px;
 }
 

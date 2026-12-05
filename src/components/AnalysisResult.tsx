@@ -12,50 +12,35 @@ interface AnalysisResultProps {
 
 export function AnalysisResult({ result }: AnalysisResultProps) {
   return (
-    <section
-      aria-labelledby="analysis-result-heading"
+    <div
       aria-live={result.riskLevel === "HIGH" ? "assertive" : "polite"}
-      className="rounded-xl border border-slate-700 bg-slate-900 p-4 sm:p-6 space-y-6"
+      className="space-y-5"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2
           id="analysis-result-heading"
-          className="text-2xl font-bold text-slate-50"
+          className="text-xl font-bold tracking-tight text-[#F1F5F9]"
         >
           Safety check result
         </h2>
 
         <span
-          className={`rounded-md border px-3 py-1 text-xs font-semibold ${
+          className={`rounded-[8px] border px-2.5 py-1 text-xs font-semibold ${
             result.analysisMode === "ai"
-              ? "border-sky-400/60 bg-sky-950 text-sky-200"
-              : "border-amber-400/60 bg-amber-950 text-amber-200"
+              ? "border-[#3B82F6]/40 bg-[#3B82F6]/10 text-[#93C5FD]"
+              : "border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[#FCD34D]"
           }`}
         >
-          {result.analysisMode === "ai"
-            ? "AI + Rules Check"
-            : "Quick Check (Offline Rules Only)"}
+          {result.analysisMode === "ai" ? "AI analysis" : "Quick check only"}
         </span>
       </div>
 
-      <RiskBadge riskLevel={result.riskLevel} />
-
-      <div className="space-y-3">
-        <p className="text-lg leading-relaxed text-slate-100">
-          {result.summary}
-        </p>
-
-        <ReadAloud
-          riskLevel={result.riskLevel}
-          summary={result.summary}
-          actionPlan={result.actionPlan}
-        />
-      </div>
+      <RiskBadge riskLevel={result.riskLevel} summary={result.summary} />
 
       {result.notices.length > 0 && (
         <div
           role="status"
-          className="rounded-lg border border-amber-400/60 bg-amber-950/50 p-3 text-sm text-amber-100 space-y-1"
+          className="rounded-[12px] border border-[#F59E0B]/40 bg-[#F59E0B]/10 p-3 text-xs text-[#FCD34D] space-y-1"
         >
           {result.notices.map((notice, idx) => (
             <p key={idx}>{notice}</p>
@@ -69,13 +54,20 @@ export function AnalysisResult({ result }: AnalysisResultProps) {
 
       <VerifyAdvice advice={result.verifyAdvice} />
 
-      <FamilyShield message={result.familyMessage} />
+      <div className="space-y-3">
+        <FamilyShield message={result.familyMessage} />
+        <ReadAloud
+          riskLevel={result.riskLevel}
+          summary={result.summary}
+          actionPlan={result.actionPlan}
+        />
+      </div>
 
-      <p className="rounded-lg border border-slate-700 bg-slate-950 p-3 text-sm text-slate-300">
-        Important limit: ScamShield cannot tell if a voice or face on a call is
-        AI-generated. Even if someone sounds or looks real, verify using an
+      <p className="text-xs leading-relaxed text-[#94A3B8]">
+        Limit: ScamShield cannot tell if a voice or face on a call is
+        AI-generated. Even if someone sounds or looks real, always verify via an
         official number you know.
       </p>
-    </section>
+    </div>
   );
 }

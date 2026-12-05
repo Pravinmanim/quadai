@@ -66,8 +66,8 @@ export function ReadAloud({ riskLevel, summary, actionPlan }: ReadAloudProps) {
 
   if (!supported) {
     return (
-      <p className="text-sm text-slate-400">
-        Read aloud is unavailable until supported by this browser.
+      <p className="text-xs text-[#94A3B8]">
+        Read aloud is unavailable in this browser.
       </p>
     );
   }
@@ -76,9 +76,28 @@ export function ReadAloud({ riskLevel, summary, actionPlan }: ReadAloudProps) {
     <button
       type="button"
       onClick={speaking ? stopSpeaking : startSpeaking}
-      className="min-h-12 rounded-lg border border-slate-500 bg-slate-800 px-4 py-2.5 text-base font-semibold text-slate-100 hover:border-sky-400 hover:bg-slate-700"
+      className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-[12px] border border-[#24314F] bg-[#16213A] px-4 py-2.5 text-sm font-semibold text-[#F1F5F9] transition-colors hover:border-[#3B82F6]"
     >
-      {speaking ? "Stop reading" : "Read result aloud"}
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+        className="h-4 w-4 shrink-0 text-[#3B82F6]"
+      >
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M11 5L6 9H3v6h3l5 4V5z"
+        />
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M15.5 8.5a5 5 0 010 7m3-9.5a8.5 8.5 0 010 12"
+        />
+      </svg>
+      <span>{speaking ? "Stop reading aloud" : "Read result aloud"}</span>
     </button>
   );
 }
